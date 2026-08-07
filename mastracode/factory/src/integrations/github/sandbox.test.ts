@@ -476,6 +476,25 @@ describe('materializeRepo', () => {
     expect(dbUpdates.at(-1)).toHaveProperty('materializedAt');
   });
 
+  it.each(['fatal: no such ref was fetched', "fatal: couldn't find remote ref factory/session-1"])(
+    'treats a deleted upstream session branch as materialized on re-open (%s)',
+    async pullError => {
+      const sandbox = new FakeSandbox(script => {
+        if (script.includes('remote get-url origin')) {
+          return { exitCode: 0, stdout: 'https://github.com/octocat/hello.git\n', stderr: '' };
+        }
+        if (script.includes('pull --ff-only')) {
+          return { exitCode: 1, stdout: '', stderr: `${pullError}\n` };
+        }
+        return OK;
+      });
+
+      await materializeRepo(makeRow({ materializedAt: new Date() }), makeRepoInfo(), sandbox, 'tok');
+
+      expect(dbUpdates.at(-1)).toHaveProperty('materializedAt');
+    },
+  );
+
   it('scrubs the tokenized remote even when the pull fails on re-open', async () => {
     const sandbox = new FakeSandbox(script => {
       if (script === 'git --version') return OK;
